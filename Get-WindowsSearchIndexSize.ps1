@@ -3,11 +3,14 @@ Script            : Get-WindowsSearchIndexSize
 FileName          : Get-WindowsSearchIndexSize.ps1
 Author            : Philippe Addelia
 Created           : 2026-09-18 07:21 AM EDT
-Modified          : 2026-09-18 07:21 AM EDT
+Modified          : 2026-12-10 10:27 AM EST
 Preferred Location: Scripts\Diagnostics
-Version           : 1.0.1
+Version           : 1.0.2
 Purpose           : Reports the size of the Windows Search index database (Windows.edb) and
                      related files on the local computer, with a per-file breakdown.
+                     v1.0.2 - When the DataDirectory registry value is set, append
+                              Applications\Windows so only the index catalog is measured,
+                              not the whole Search\Data folder. Matches Reset-WindowsSearchIndex.ps1.
 #>
 
 [CmdletBinding()]
@@ -28,7 +31,8 @@ if (-not $IndexPath) {
     if (Test-Path -Path $regPath) {
         $regItem = Get-ItemProperty -Path $regPath -ErrorAction SilentlyContinue
         if ($regItem.DataDirectory) {
-            $dataDirectory = $regItem.DataDirectory
+            # DataDirectory points at Search\Data - the catalog lives two levels below it
+            $dataDirectory = Join-Path -Path $regItem.DataDirectory -ChildPath 'Applications\Windows'
         }
     }
 

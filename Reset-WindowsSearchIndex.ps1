@@ -3,9 +3,9 @@ Script            : Reset-WindowsSearchIndex
 FileName          : Reset-WindowsSearchIndex.ps1
 Author            : Philippe Addelia
 Created           : 2026-09-18 07:30 AM EDT
-Modified          : 2026-09-18 07:51 AM EDT
+Modified          : 2026-12-10 10:27 AM EST
 Preferred Location: Scripts\Diagnostics
-Version           : 1.1
+Version           : 1.1.1
 Purpose           : Excludes OneDrive and common system folders from the Windows Search index via the
                      "Prevent indexing certain paths" registry policy, then clears the existing index
                      catalog and forces the Windows Search service to rebuild it from scratch.
@@ -13,6 +13,10 @@ Purpose           : Excludes OneDrive and common system folders from the Windows
                      v1.1 - dropped the CSearchManager COM approach (ISearchManager/ISearchCrawlScopeManager
                             are vtable-only interfaces, not late-bindable from PowerShell without a
                             compiled interop assembly) in favor of the registry-backed indexing policy.
+                     v1.1.1 - -Force now also suppresses the ShouldProcess confirmation prompts
+                              (ConfirmImpact High), so -Force alone runs unattended.
+                            - The "type YES" prompt is skipped under -WhatIf, so a dry run no
+                              longer stops for input.
 #>
 
 [CmdletBinding(SupportsShouldProcess = $true, ConfirmImpact = 'High')]
@@ -35,6 +39,14 @@ param(
 $currentPrincipal = New-Object -TypeName Security.Principal.WindowsPrincipal -ArgumentList ([Security.Principal.WindowsIdentity]::GetCurrent())
 if (-not $currentPrincipal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
     throw "This script must be run from an elevated PowerShell session (Run as Administrator)."
+}
+#endregion
+
+#region Prompt behavior
+# ConfirmImpact = 'High' makes ShouldProcess prompt by default. -Force means unattended,
+# so suppress those prompts too. An explicit -Confirm on the command line still wins.
+if ($Force -and -not $PSBoundParameters.ContainsKey('Confirm')) {
+    $ConfirmPreference = 'None'
 }
 #endregion
 
@@ -152,7 +164,8 @@ if (-not $SkipRebuild) {
         Write-Warning "Catalog folder not found at $($catalogFolder). There may be nothing to clear - the service will build a fresh index on next start."
     }
 
-    if (-not $Force) {
+    # Skip the YES prompt for -Force, and for -WhatIf since nothing is deleted in a dry run
+    if (-not $Force -and -not $WhatIfPreference) {
         $confirmation = Read-Host "This stops Windows Search, deletes the existing index catalog at '$($catalogFolder)', and forces a full rebuild. Rebuilding can take anywhere from minutes to a few hours depending on how much content you have, and search results will be incomplete until it finishes. Type YES to continue"
         if ($confirmation -ne 'YES') {
             Write-Host "Rebuild cancelled." -ForegroundColor Yellow
